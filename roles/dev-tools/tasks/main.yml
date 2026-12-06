@@ -2,32 +2,8 @@
 - import_tasks: dev-tools.yml
   tags: ['dev-tools']
 
-- import_tasks: fnm.yml
-  tags: ['dev-tools', 'fnm']
-
-- import_tasks: go.yml
-  tags: ['dev-tools', 'go', 'upgrade']
-
-- import_tasks: pipx.yml
-  tags: ['dev-tools', 'pipx']
-
-- import_tasks: pipx-upgrade.yml
-  tags: ['dev-tools', 'pipx', 'upgrade']
-
 - import_tasks: rust.yml
   tags: ['dev-tools', 'rust']
 
 - import_tasks: rust-upgrade.yml
   tags: ['dev-tools', 'rust', 'upgrade']
-
-- import_tasks: uv.yml
-  tags: ['dev-tools', 'uv']
-
-- import_tasks: uv-upgrade.yml
-  tags: ['dev-tools', 'uv', 'upgrade']
-
-- import_tasks: zig.yml
-  tags: ['dev-tools', 'zig']
-
-- import_tasks: zig-upgrade.yml
-  tags: ['dev-tools', 'zig', 'upgrade']
