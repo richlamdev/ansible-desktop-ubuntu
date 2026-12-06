@@ -27,9 +27,7 @@
     - name: set_fact hashicorp packages list
       set_fact:
         hashicorp_packages:
-          - terraform
           - vagrant
-          - vault
 
     - name: register hashicorp packages
       apt:

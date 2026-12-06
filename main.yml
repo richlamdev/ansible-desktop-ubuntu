@@ -29,11 +29,11 @@
     - git
     - hashicorp
     - keepassxc
-    - kubernetes
     - lazydocker
     - lazygit
     - librewolf
     - microsoft
+    - mise
     - mullvad
     - neovim
     - opera

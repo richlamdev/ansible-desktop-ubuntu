@@ -1,0 +1,15 @@
+---
+- name: Ensure bin directory exists
+  ansible.builtin.file:
+    path: "{{ mise_bin_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Check for existing mise binary
+  ansible.builtin.stat:
+    path: "{{ mise_bin_dir }}/mise"
+  register: mise_binary
+
+- name: Download mise
+  ansible.builtin.include_tasks: _download.yml
+  when: not mise_binary.stat.exists

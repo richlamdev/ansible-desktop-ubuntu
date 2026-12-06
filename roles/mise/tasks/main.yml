@@ -1,0 +1,12 @@
+---
+- name: Install mise
+  ansible.builtin.import_tasks: install.yml
+  tags: [mise]
+
+- name: Configure mise and shell activation
+  ansible.builtin.import_tasks: config.yml
+  tags: [mise]
+
+- name: Upgrade mise and managed tools
+  ansible.builtin.import_tasks: mise-upgrade.yml
+  tags: [mise, upgrade]
