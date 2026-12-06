@@ -1,0 +1,27 @@
+---
+- name: Get installed mise version
+  ansible.builtin.command: "{{ mise_bin_dir }}/mise version --quiet"
+  register: mise_installed_version
+  changed_when: false
+
+- name: Resolve latest mise release
+  ansible.builtin.uri:
+    url: https://api.github.com/repos/jdx/mise/releases/latest
+    return_content: true
+  register: mise_latest_release
+  when: mise_version == 'latest'
+
+- name: Set target mise version
+  ansible.builtin.set_fact:
+    mise_target_version: >-
+      {{ (mise_latest_release.json.tag_name | regex_replace('^v', ''))
+         if mise_version == 'latest' else mise_version }}
+
+- name: Upgrade mise binary
+  ansible.builtin.include_tasks: _download.yml
+  when: mise_installed_version.stdout.split()[0] != mise_target_version
+
+- name: Upgrade tools managed by mise
+  ansible.builtin.command: "{{ mise_bin_dir }}/mise upgrade --yes"
+  register: mise_upgrade_result
+  changed_when: (mise_upgrade_result.stderr | length > 0) or (mise_upgrade_result.stdout | length > 0)

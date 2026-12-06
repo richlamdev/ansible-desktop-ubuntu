@@ -1,0 +1,20 @@
+---
+- name: Resolve latest mise release
+  ansible.builtin.uri:
+    url: https://api.github.com/repos/jdx/mise/releases/latest
+    return_content: true
+  register: mise_latest_release
+  when: mise_version == 'latest'
+
+- name: Set target mise version
+  ansible.builtin.set_fact:
+    mise_target_version: >-
+      {{ (mise_latest_release.json.tag_name | regex_replace('^v', ''))
+         if mise_version == 'latest' else mise_version }}
+
+- name: Download mise binary
+  ansible.builtin.get_url:
+    url: "https://github.com/jdx/mise/releases/download/v{{ mise_target_version }}/mise-v{{ mise_target_version }}-linux-{{ mise_arch_map[ansible_facts['architecture']] }}"
+    dest: "{{ mise_bin_dir }}/mise"
+    mode: "0755"
+    force: true

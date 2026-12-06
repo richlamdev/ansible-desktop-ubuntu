@@ -1,0 +1,47 @@
+---
+- name: Ensure config directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ mise_config_dir }}"
+    - "{{ mise_bashrc_d }}"
+
+- name: Template global mise config
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: "{{ mise_config_dir }}/config.toml"
+    mode: "0644"
+
+- name: Deploy mise shell activation to ~/.bashrc.d
+  ansible.builtin.copy:
+    src: mise.sh
+    dest: "{{ mise_bashrc_d }}/mise.sh"
+    mode: "0644"
+
+- name: Install tools declared in mise config
+  ansible.builtin.command: "{{ mise_bin_dir }}/mise install --yes"
+  register: mise_install_result
+  changed_when: "'install' in (mise_install_result.stderr | lower) or 'install' in (mise_install_result.stdout | lower)"
+
+- name: Remove legacy Zig install (migration)
+  when:
+    - mise_remove_legacy_zig | bool
+    - mise_tools.zig is defined
+    - zig_bin_link is defined
+    - zig_install_root is defined
+  block:
+    - name: Confirm mise provides zig before removing the old one
+      ansible.builtin.command: "{{ mise_bin_dir }}/mise which zig"
+      register: mise_zig_path
+      changed_when: false
+
+    - name: Remove old zig symlink and versioned install tree
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ zig_bin_link }}"
+        - "{{ zig_install_root }}"
+      when: mise_zig_path.rc == 0

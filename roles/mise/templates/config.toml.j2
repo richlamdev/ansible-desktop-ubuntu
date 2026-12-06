@@ -1,0 +1,5 @@
+# Managed by Ansible (mise role)
+[tools]
+{% for name, version in mise_tools.items() %}
+{{ name }} = "{{ version }}"
+{% endfor %}

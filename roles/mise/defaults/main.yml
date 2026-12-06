@@ -1,0 +1,26 @@
+---
+# "latest" resolves the newest GitHub release; set a version like "2025.11.0" to pin
+mise_version: latest
+mise_bin_dir: "{{ lookup('env', 'HOME') }}/.local/bin"
+mise_config_dir: "{{ lookup('env', 'HOME') }}/.config/mise"
+mise_bashrc_d: "{{ lookup('env', 'HOME') }}/.bashrc.d"
+
+mise_arch_map:
+  x86_64: x64
+  aarch64: arm64
+
+# Tools mise manages globally. Verify names with `mise registry | grep <tool>`.
+mise_tools:
+  kubectl: latest
+  kubeconform: latest
+  go: latest
+  node: lts
+  python: latest
+  terraform: 1.15
+  vault: latest
+  zig: latest   # or pin, e.g. "0.16.0"
+
+# One-off migration from the legacy zig role. Leave false until `mise which zig`
+# works, then set true to remove the old symlink and versioned install tree.
+# Uses zig_bin_link / zig_install_root from the legacy zig role's variables.
+mise_remove_legacy_zig: false
