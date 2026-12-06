@@ -14,12 +14,6 @@
 - import_tasks: pipx-upgrade.yml
   tags: ['dev-tools', 'pipx', 'upgrade']
 
-- import_tasks: pyenv.yml
-  tags: ['dev-tools', 'pyenv']
-
-- import_tasks: pyenv-upgrade.yml
-  tags: ['dev-tools', 'pyenv', 'upgrade']
-
 - import_tasks: rust.yml
   tags: ['dev-tools', 'rust']
 
