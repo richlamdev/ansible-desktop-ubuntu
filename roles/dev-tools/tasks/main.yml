@@ -7,3 +7,7 @@
 
 - import_tasks: rust-upgrade.yml
   tags: ['dev-tools', 'rust', 'upgrade']
+
+- name: Add acloudguru bash functions
+  include_tasks: aws-acg.yml
+  tags: ['dev-tools']

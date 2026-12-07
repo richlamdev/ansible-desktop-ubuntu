@@ -11,15 +11,19 @@ mise_arch_map:
 
 # Tools mise manages globally. Verify names with `mise registry | grep <tool>`.
 mise_tools:
+  aws-cli: latest
+  aws-sam-cli: latest
+  gh: latest
   go: latest
   kubectl: latest
   kubeconform: latest
   lazydocker: latest
   lazygit: latest
+  neovim: latest
   node: lts
-  pipx: latest
   python: latest
   terraform: 1.15
+  trivy: latest
   uv: latest
   vault: latest
   zig: latest   # or pin, e.g. "0.16.0"

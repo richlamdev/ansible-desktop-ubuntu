@@ -1,4 +1,6 @@
 ---
+# Configure mise: config dir, global config.toml, shell activation, tool install.
+
 - name: Ensure config directories exist
   ansible.builtin.file:
     path: "{{ item }}"
@@ -20,28 +22,38 @@
     dest: "{{ mise_bashrc_d }}/mise.sh"
     mode: "0644"
 
-- name: Install tools declared in mise config
-  ansible.builtin.command: "{{ mise_bin_dir }}/mise install --yes"
-  register: mise_install_result
-  changed_when: "'install' in (mise_install_result.stderr | lower) or 'install' in (mise_install_result.stdout | lower)"
-
-- name: Remove legacy Zig install (migration)
-  when:
-    - mise_remove_legacy_zig | bool
-    - mise_tools.zig is defined
-    - zig_bin_link is defined
-    - zig_install_root is defined
+# Install every tool in mise_tools as the local user (no become), one at a time,
+# so a failure names the tool instead of being hidden. The context task prints
+# the user, home and config mise actually sees.
+- name: Install declared mise tools
+  become: false
+  environment:
+    HOME: "{{ lookup('env', 'HOME') }}"
+    PATH: "{{ mise_bin_dir }}:{{ lookup('env', 'PATH') }}"
   block:
-    - name: Confirm mise provides zig before removing the old one
-      ansible.builtin.command: "{{ mise_bin_dir }}/mise which zig"
-      register: mise_zig_path
+    - name: Show user and active mise config
+      ansible.builtin.shell: 'echo "user=$(id -un) home=$HOME"; {{ mise_bin_dir }}/mise config ls'
+      register: mise_ctx
       changed_when: false
 
-    - name: Remove old zig symlink and versioned install tree
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop:
-        - "{{ zig_bin_link }}"
-        - "{{ zig_install_root }}"
-      when: mise_zig_path.rc == 0
+    - name: Install each declared tool
+      ansible.builtin.command: "{{ mise_bin_dir }}/mise install --yes {{ (item.key ~ '@' ~ item.value) | quote }}"
+      loop: "{{ mise_tools | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}@{{ item.value }}"
+      register: mise_install_each
+      retries: 2
+      delay: 5
+      until: mise_install_each.rc == 0
+      changed_when: >-
+        ('installed' in (mise_install_each.stderr | lower ~ mise_install_each.stdout | lower))
+        and ('already installed' not in (mise_install_each.stderr | lower ~ mise_install_each.stdout | lower))
+
+    - name: Show final mise state
+      ansible.builtin.command: "{{ mise_bin_dir }}/mise ls"
+      register: mise_final
+      changed_when: false
+
+    - name: Print mise context and state
+      ansible.builtin.debug:
+        msg: "{{ mise_ctx.stdout_lines + mise_final.stdout_lines }}"
