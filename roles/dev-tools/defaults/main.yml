@@ -1,59 +1,6 @@
 ---
-fnm_version: "latest"
-fnm_install_path: /usr/local/bin/fnm
-fnm_repo: Schniz/fnm
-
-# Where fnm keeps its node versions and aliases. This is fnm's own default on
-# Linux; if you change it you must also export FNM_DIR in the shell, otherwise
-# the `fnm env` hook in custom_bash.sh will not find these installs.
-fnm_dir: "{{ home_dir }}/.local/share/fnm"
-
-# Node versions to install for the local user. Empty by default: this role
-# installs the version manager, not a runtime - same approach as the pyenv
-# role in dev-tools. Per-project versions are handled by .node-version /
-# .nvmrc and the `fnm env --use-on-cd` hook in custom_bash.sh.
-#
-# Pin versions explicitly, e.g. ['22'] or ['22.11.0', '20.18.0']. Moving
-# aliases such as 'lts-latest' or 'latest' are not idempotent here: they
-# resolve to a new release over time, so every playbook run would install
-# yet another version.
-fnm_node_versions: []
-
-# Which of fnm_node_versions to alias as the default for new shells.
-# Empty means the default alias is left alone.
-fnm_node_default: ""
-
-# Go toolchain, installed from the upstream tarballs at https://go.dev/dl/.
-# "latest" tracks the newest stable release published there; pin an explicit
-# version instead (e.g. "1.25.3") to hold a release.
-go_version: "latest"
-
-# Archives and their .sha256 files.  https://go.dev/dl/ redirects downloads
-# here; the release index itself is read from go.dev (see go.yml).
-go_dl_url: https://dl.google.com/go
-
-# The tarball unpacks to a single `go` directory - /usr/local is the layout
-# documented at https://go.dev/doc/install.
-go_install_root: /usr/local
-go_root: "{{ go_install_root }}/go"
-go_bin_path: "{{ go_root }}/bin/go"
-
-# Workspace for `go install` binaries and module cache, owned by the local
-# user.  $GOPATH/bin is added to PATH by custom_bash.sh via the env role.
-go_path: "{{ home_dir }}/go"
-
-# Ubuntu's golang package is several releases behind and puts a second `go`
-# on PATH at /usr/bin/go.  Set to false to keep the distro package alongside
-# the upstream install.
-go_remove_apt_golang: true
-
-go_arch_map:
-  x86_64: amd64
-  amd64: amd64
-  aarch64: arm64
-  arm64: arm64
-  armv6l: armv6l
-go_arch: "{{ go_arch_map[ansible_facts['architecture']] | default('amd64') }}"
+# Languages and CLI tools (go, node, python, uv, zig, ...) are managed by the
+# mise role. This role keeps the apt build/dev packages and the rust toolchain.
 
 # Rust toolchain, installed via the official rustup installer for the local
 # user - https://www.rust-lang.org/tools/install
@@ -85,34 +32,3 @@ rust_profile: default
 # Set to false if PATH management is handled elsewhere (e.g. custom_bash.sh
 # via the env role) and pass --no-modify-path instead.
 rust_modify_path: true
-
-# Zig toolchain, installed from the upstream tarballs at
-# https://ziglang.org/download/ for the local user (no apt package, no become).
-# "latest" tracks the newest stable X.Y.Z release in the index - dev/master
-# builds are never selected.  Pin an explicit version (e.g. "0.15.2") to hold
-# a release; a pinned version is enforced on every run.
-zig_version: "latest"
-
-# Release index: every release with a tarball URL and sha256 per platform.
-zig_index_url: https://ziglang.org/download/index.json
-
-# Each release unpacks to its own directory under zig_install_root; zig needs
-# its lib/ directory next to the binary, so the whole tree is kept and the
-# binary is symlinked into ~/.local/bin (on PATH via Ubuntu's ~/.profile, same
-# as uv).  Only the linked version is kept after an install/upgrade.
-zig_install_root: "{{ home_dir }}/.local/share/zig"
-zig_bin_link: "{{ home_dir }}/.local/bin/zig"
-
-# Zig Software Foundation minisign public key, pinned here rather than fetched
-# at run time so a compromised ziglang.org cannot swap it along with the
-# tarball.  Source: https://ziglang.org/download/ (matches
-# github.com/ziglang/www.ziglang.org content/en-US/download.smd).
-# Every tarball is verified against it; minisign is installed by dev-tools.yml.
-zig_minisign_pubkey: "RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U"
-
-zig_arch_map:
-  x86_64: x86_64
-  amd64: x86_64
-  aarch64: aarch64
-  arm64: aarch64
-zig_platform: "{{ zig_arch_map[ansible_facts['architecture']] | default('x86_64') }}-linux"

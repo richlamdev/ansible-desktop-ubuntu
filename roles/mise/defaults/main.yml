@@ -1,15 +1,26 @@
 ---
 # "latest" resolves the newest GitHub release; set a version like "2025.11.0" to pin
 mise_version: latest
-mise_bin_dir: "{{ lookup('env', 'HOME') }}/.local/bin"
-mise_config_dir: "{{ lookup('env', 'HOME') }}/.config/mise"
-mise_bashrc_d: "{{ lookup('env', 'HOME') }}/.bashrc.d"
+
+# Everything mise owns lives in the local user's home. home_dir comes from
+# resolve_user.yml (the target user's passwd entry), not the controller's $HOME,
+# so this also works against a remote host.
+mise_bin_dir: "{{ home_dir }}/.local/bin"
+mise_config_dir: "{{ home_dir }}/.config/mise"
+mise_bashrc_d: "{{ home_dir }}/.bashrc.d"
+
+# Activation script in ~/.bashrc.d. The 00- prefix makes .bashrc source it
+# before custom_bash.sh, so the completions there (kubectl, aws, terraform)
+# can find the mise-managed binaries.
+mise_activate_script: 00-mise.sh
 
 mise_arch_map:
   x86_64: x64
   aarch64: arm64
 
-# Tools mise manages globally. Verify names with `mise registry | grep <tool>`.
+# Tools mise manages globally, installed in this order. Verify names with
+# `mise registry | grep <tool>`; tools absent from the registry take an
+# explicit backend (aqua:, pipx:, ...).
 mise_tools:
   aws-cli: latest
   aws-sam-cli: latest
@@ -27,8 +38,27 @@ mise_tools:
   uv: latest
   vault: latest
   zig: latest   # or pin, e.g. "0.16.0"
+  # Linters and fixers the vim role's .vimrc hands to ALE. Kept after python
+  # and uv: the pipx backend installs through uv when it is available.
+  black: latest
+  "aqua:kubescape/kubescape": latest
+  "pipx:bandit": latest
+  ruff: latest
+  stylua: latest
+  yamlfmt: latest
+  yamllint: latest
 
-# One-off migration from the legacy zig role. Leave false until `mise which zig`
-# works, then set true to remove the old symlink and versioned install tree.
-# Uses zig_bin_link / zig_install_root from the legacy zig role's variables.
+# Tools that follow idiomatic version files (.node-version, .nvmrc,
+# .python-version) as well as mise.toml. mise ignores those files unless the
+# tool is listed here; these are the files fnm and pyenv used to read.
+mise_idiomatic_version_file_tools:
+  - node
+  - python
+
+# One-off migration from the legacy zig install (dev-tools role, before mise).
+# Set true to remove the old symlink and versioned install tree. The role only
+# removes them when `mise which zig` resolves, and only removes the link if it
+# points into mise_legacy_zig_root.
 mise_remove_legacy_zig: false
+mise_legacy_zig_link: "{{ home_dir }}/.local/bin/zig"
+mise_legacy_zig_root: "{{ home_dir }}/.local/share/zig"

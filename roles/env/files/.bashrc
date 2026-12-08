@@ -117,7 +117,7 @@ fi
 
 # BEGIN ANSIBLE MANAGED BLOCK: source .bashrc.d scripts
 # customize prompt
-for file in /home/$USER/.bashrc.d/*.sh; do
+for file in "$HOME"/.bashrc.d/*.sh; do
   [ -r "$file" ] && source "$file"
 done
 # END ANSIBLE MANAGED BLOCK: source .bashrc.d scripts

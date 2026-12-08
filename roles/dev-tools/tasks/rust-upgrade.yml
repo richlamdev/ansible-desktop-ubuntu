@@ -2,35 +2,48 @@
 # Update rustup itself and every installed toolchain to the latest release
 # on their current channel(s). Safe to run repeatedly: rustup reports
 # "unchanged"/"up to date" and this maps to Ansible's changed_when so a
-# second run in a row shows no changes - same convention as
-# uv-upgrade.yml/pyenv-upgrade.yml.
-- name: "Update rustup"
-  command: "{{ rustup_bin }} self update"
-  environment:
-    RUSTUP_HOME: "{{ rustup_home }}"
-    CARGO_HOME: "{{ cargo_home }}"
-  register: _rustup_self_update
-  changed_when: "'up to date' not in (_rustup_self_update.stdout + _rustup_self_update.stderr)"
+# second run in a row shows no changes.
+- name: "Check for rustup"
+  stat:
+    path: "{{ rustup_bin }}"
+  register: _rustup_upgrade_bin
   become: false
 
-- name: "Update installed Rust toolchains"
-  command: "{{ rustup_bin }} update"
-  environment:
-    RUSTUP_HOME: "{{ rustup_home }}"
-    CARGO_HOME: "{{ cargo_home }}"
-  register: _rust_update
-  changed_when: "'unchanged' not in (_rust_update.stdout + _rust_update.stderr)"
-  become: false
-
-- name: "Display updated Rust version"
-  command: "{{ cargo_bin }} --version"
-  environment:
-    RUSTUP_HOME: "{{ rustup_home }}"
-    CARGO_HOME: "{{ cargo_home }}"
-  register: _rust_version_after_update
-  changed_when: false
-  become: false
-
-- name: "Rust update summary"
+- name: "Skip Rust upgrade when rustup is not installed"
   debug:
-    msg: "{{ _rust_update.stdout_lines + [_rust_version_after_update.stdout] }}"
+    msg: "rustup is not installed yet; run the playbook with --tags rust first"
+  when: not _rustup_upgrade_bin.stat.exists
+
+- name: "Upgrade Rust"
+  when: _rustup_upgrade_bin.stat.exists
+  block:
+    - name: "Update rustup"
+      command: "{{ rustup_bin }} self update"
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+      register: _rustup_self_update
+      changed_when: "'up to date' not in (_rustup_self_update.stdout + _rustup_self_update.stderr)"
+      become: false
+
+    - name: "Update installed Rust toolchains"
+      command: "{{ rustup_bin }} update"
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+      register: _rust_update
+      changed_when: "'unchanged' not in (_rust_update.stdout + _rust_update.stderr)"
+      become: false
+
+    - name: "Display updated Rust version"
+      command: "{{ cargo_bin }} --version"
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+      register: _rust_version_after_update
+      changed_when: false
+      become: false
+
+    - name: "Rust update summary"
+      debug:
+        msg: "{{ _rust_update.stdout_lines + [_rust_version_after_update.stdout] }}"

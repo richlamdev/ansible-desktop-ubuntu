@@ -1,12 +1,26 @@
 ---
+# Earlier versions of this role ran as root, leaving these paths root-owned
+# in the user's home; the tasks below run as the user and could not write to
+# them. Runs under the upgrade tag too, which rewrites the mise binary.
+- name: Return mise paths created as root to the local user
+  ansible.builtin.import_tasks: ownership.yml
+  become: true
+  tags: [mise, upgrade]
+
+# Everything mise installs belongs to the local user, so none of it runs as
+# root: as root, files land root-owned in the user's home and `mise upgrade`
+# reads root's (empty) config instead of the user's.
 - name: Install mise
   ansible.builtin.import_tasks: install.yml
+  become: false
   tags: [mise]
 
 - name: Configure mise and shell activation
   ansible.builtin.import_tasks: config.yml
+  become: false
   tags: [mise]
 
 - name: Upgrade mise and managed tools
   ansible.builtin.import_tasks: mise-upgrade.yml
+  become: false
   tags: [mise, upgrade]

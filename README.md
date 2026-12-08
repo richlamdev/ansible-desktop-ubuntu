@@ -27,6 +27,12 @@ strictly required, but is required if the vim role is executed)
 
 5) Ensure ansible community modules are installed. See below for instructions.
 
+6) Outbound HTTPS to the upstream release servers: most developer tools are
+installed by [mise](https://mise.jdx.dev) (see the [mise](#mise) role), not
+from apt.  Besides github.com this includes nodejs.org, go.dev,
+releases.hashicorp.com (terraform, vault), dl.k8s.io (kubectl),
+awscli.amazonaws.com (aws-cli) and pypi.org (bandit, yamllint).
+
 
 ## Instructions
 
@@ -49,7 +55,7 @@ the user's primary group on the host and target machine(s) are the same.*
 The following script will generate a new SSH key pair for localhost and copy
 the public key to ~/.ssh/authorized_keys.  This will allow authentication
 via SSH key.\
-`./gen_ssh_keys.sh`
+`./gen_ssh_key.sh`
 
 Alternatively, if password authentication is preferred, install sshpass.\
 `sudo apt install sshpass`
@@ -93,16 +99,28 @@ The majority of roles are self explantory in terms of what they install.
 
 All roles are tagged with the same name as the role.  If you want to execute
 a specific role, you can use the following command:\
-`ansible-playbook main.yml -bKu <username> --private-key ~/.ssh/<ssh-key> -tags <role-name>`
+`ansible-playbook main.yml -bKu <username> --private-key ~/.ssh/<ssh-key> --tags <role-name>`
 or\
 `ansible-playbook main.yml -K -c local --tags <role-name>`
+
+Roles run in the order listed in `main.yml`.  Roles that only add a vendor
+apt repository and install its package are not described below: alacritty,
+brave, chrome, ghostty, librewolf (see `roles/librewolf/README.md`),
+microsoft (Edge and VS Code), mullvad (Mullvad Browser), opera,
+signal-desktop, sublime-text, wireshark and yubico.  alacritty and ghostty
+also install their config file.
+
+Two roles in `roles/` are not referenced by `main.yml` and do not run:
+`ufw` (a vendored third-party role) and `vivaldi`.
 
 Additional information for the following roles:
 
 * apt-sources-arcustech
-  * adds arcustech as primary apt source
+  * adds the arcuslayer mirror as primary apt source, if it responds;
+    otherwise only the default Ubuntu archive is configured
   * default apt source is fallback apt source
-  * this is a personal preference for me
+  * this is a personal preference for me; set `arcus_mirror_enabled: false`
+    to skip the mirror
   * find your fastest/closest mirror [here](https://launchpad.net/ubuntu/+archivemirrors)
 
 * unattended-upgrade-override
@@ -110,112 +128,139 @@ Additional information for the following roles:
     `sudo apt update && sudo apt dist-upgrade -y`
   * set to reboot at 0400hrs every morning, but only if no user is logged in
 
-* aws
-  * installs [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
-    and [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-install.html) via zip archive from aws
-
 * base
-  * packages.yml - list of packages to install via apt
-  * keychron.yml - enables keychron keyboard shortcuts
-  * autostart.yml - enables autostart of applications
+  * apt-packages.yml - list of packages to install via apt (`apt dist-upgrade`
+    and autoremove run under the `upgrade` tag); enables clamav-daemon
+  * snap.yml - installs chromium as a snap; `snap refresh` under the
+    `upgrade` tag
   * ssh.yml - configures ssh server & client; disables password authentication
-  * ufw - disables incoming ports, except port 22 (limit) from 192.168.0.0/16
+  * security.yml - disables IPv6 via the kernel command line in GRUB
+  * optimize.yml - purges avahi, whoopsie, apport and openvpn; stops the
+    Evolution data server helpers from starting
+  * powersave.yml - monitor blanking script, ignore lid close, and makes Xorg
+    the GDM default instead of Wayland
+  * keychron.yml - enables keychron keyboard shortcuts
   * screenshot-mover - automatically moves screen shots from ~/Pictures/Screenshots to ~/Desktop
                        (imo, this is a silly way to do this, but in the absence of being able to configure the default save directory, this is a workaround)
+    * runs as a systemd user service through a standalone `uv` in
+      `~/.local/bin/uv`, installed and updated by this task, not by mise:
+      the service has no shell, so it cannot see mise's PATH
+  * autostart.yml - autostarts signal-desktop, ghostty, google chrome,
+    KeePassXC, pactl, ssh-agent and the gnome-keyring SSH agent
+  * ufw.yml - adds a ufw rule limiting port 22 to 192.168.0.0/16 (ufw
+    itself is installed by apt-packages.yml).  It does **not** enable ufw or
+    set a default policy;
+    run `sudo ufw enable` yourself (the default incoming policy is deny)
+  * sudo-cache.yml - lets the sudo credential cache persist across the
+    sessions ansible-core 2.19+ opens (`sudo-cache` tag)
+
+* bitwarden
+  * installs the Bitwarden desktop AppImage from GitHub releases into
+    `~/.local/bin`, verified against the release's sha256 digest, with a
+    desktop entry and icon
+  * `bitwarden_version` defaults to `latest`; also runs under the `upgrade` tag
+  * set `bitwarden_chromium_sandbox: true` to keep the Chromium sandbox: the
+    role then installs an AppArmor profile for the AppImage instead of
+    launching it with `--no-sandbox`
+
+* keepassxc
+  * installs the KeePassXC AppImage from GitHub releases into
+    `~/.local/opt/keepassxc`, verified against the published digest, and
+    symlinks it into `~/.local/bin`; only the current AppImage is kept
+  * deploys `keepassxc.ini`; close KeePassXC first, as it rewrites its
+    config on exit
+  * the download/upgrade step also runs under the `upgrade` tag
+
+* mise
+  * installs [mise](https://mise.jdx.dev) to `~/.local/bin/mise` and uses it
+    to install, as the local user, the developer tools that used to have
+    their own roles or installers (aws, fnm, go, kubernetes, pyenv, uv, zig):
+
+    | tool | | tool | |
+    |---|---|---|---|
+    | aws-cli | latest | node | lts |
+    | aws-sam-cli | latest | python | latest |
+    | gh | latest | terraform | 1.15 |
+    | go | latest | trivy | latest |
+    | kubectl | latest | uv | latest |
+    | kubeconform | latest | vault | latest |
+    | lazydocker | latest | zig | latest |
+    | lazygit | latest | | |
+    | neovim | latest | | |
+
+    plus the linters and fixers the vim role's ALE config calls: black,
+    bandit, kubescape, ruff, stylua, yamlfmt and yamllint
+  * the list is `mise_tools` in `roles/mise/defaults/main.yml`; the role
+    writes it to `~/.config/mise/config.toml` (the global config) and runs
+    `mise install` for each entry.  The role overwrites that file on every
+    run, so change tools through `mise_tools`, not by editing the file or
+    with `mise use -g`
+  * to change a version, edit `roles/mise/defaults/main.yml`, or override
+    `mise_tools` in your inventory or as extra vars.  An override replaces
+    the whole dictionary, not single entries: copy the full list from the
+    defaults file and change what you need, or every tool you leave out is
+    dropped from the config
+  * tools missing from the [mise registry](https://mise.jdx.dev/registry.html)
+    need a backend prefix, e.g. `pipx:bandit` or `aqua:kubescape/kubescape`
+  * shell activation is deployed to `~/.bashrc.d/00-mise.sh`.  The `00-`
+    prefix makes `.bashrc` load it before `custom_bash.sh`, whose kubectl,
+    aws and terraform completions need the mise-managed binaries on PATH
+  * per-project versions go in a `mise.toml` (or `.tool-versions`) in the
+    project; mise switches when you `cd` into it.  `.node-version`, `.nvmrc`
+    and `.python-version` - the files fnm and pyenv read - also work, because
+    the role enables them for node and python
+    (`mise_idiomatic_version_file_tools`)
+  * `mise_version` defaults to `latest`; set it to pin mise itself
+  * the `upgrade` tag updates the mise binary and runs `mise upgrade`, which
+    moves every tool to the newest release its version spec allows
+    (`latest` tracks new releases, `1.15` stays on 1.15.x).  It does not
+    rewrite the config or install newly added tools; that needs `--tags mise`.
+    It is skipped, with a message, if mise is not installed yet
+  * an optimized python is not a separate step: mise's default precompiled
+    python ([python-build-standalone](https://github.com/astral-sh/python-build-standalone))
+    is already built with PGO and LTO.  To compile from source instead:
+    `MISE_PYTHON_COMPILE=1 mise install python@<version>`
+  * migrating a machine that ran an earlier version of this playbook:
+    * run `ansible-playbook main.yml -K -c local --tags mise,env` once.  Earlier
+      versions of the mise role ran as root; this run hands
+      `~/.config/mise`, `~/.local/bin/mise` and `~/.local/bin` back to you,
+      writes the new config, and replaces `~/.bashrc.d/mise.sh` and
+      `pyenv.sh` with `00-mise.sh`
+    * mise's binaries come first on PATH in interactive shells, but the old
+      installs are not removed and can still be picked up by scripts and
+      services.  Use `type -a <tool>` to see what remains, e.g.
+      `/usr/local/go`, `/usr/local/bin/fnm`, `/usr/local/aws-cli`, `~/.pyenv`,
+      and terraform/vault apt packages from the HashiCorp repo
+    * for zig, set `mise_remove_legacy_zig: true`; the role removes the old
+      `~/.local/share/zig` tree and its `~/.local/bin/zig` link only when
+      `mise which zig` resolves
 
 * dev-tools
-  * list of development packages to install via apt and uv.
-    * pipx is installed here, but largely unused
-    * some of the development packages are installed using uv where possible
-      due to [PEP 668](https://peps.python.org/pep-0668/)
-    * primarily installs uv binary packages for coding/development
-       * [bandit](https://github.com/PyCQA/bandit)
-       * [black](https://github.com/psf/black) (needed for VIM ALE plugin)
-       * [flake8](https://github.com/PyCQA/flake8) (needed for VIM ALE plugin)
-       * [glances](https://github.com/nicolargo/glances)
-       * [mypy](https://github.com/python/mypy)
-       * [pre-commit](https://github.com/pre-commit/pre-commit)
-       * [pytest](https://github.com/pytest-dev/pytest)
-       * [ruff](https://github.com/astral-sh/ruff) (needed for VIM ALE plugin)
-       * [uv](https://github.com/astral-sh/uv)
-       * [yamllint](https://github.com/adrienverge/yamllint) (needed for VIM ALE plugin)
-       * [yamlfmt](https://github.com/google/yamlfmt) (needed for VIM ALE plugin)
+  * installs development packages via apt: build-essential, gcc, git, gitk,
+    gron, httpie, jq, make, miller, minisign, pipx, python3-venv, shellcheck,
+    shfmt, universal-ctags
+    * languages and CLI tools (go, node, python, uv, ...) come from the
+      [mise](#mise) role, not this one
+  * installs the [Rust](https://www.rust-lang.org/tools/install) toolchain via
+    rustup for the local user (`rust` tag)
+    * `rust_channel` defaults to `stable`; also `rust_components`,
+      `rust_targets` and `rust_profile` in `roles/dev-tools/defaults/main.yml`
+    * rustup adds `~/.cargo/env` to `~/.profile`; its `.bashrc` edit is
+      overwritten by the env role, so cargo is on PATH from the login shell
+    * `rustup self update` and `rustup update` run under the `upgrade` tag
+      (skipped, with a message, if rustup is not installed yet)
+  * installs `sandbox-creds.sh` / `sandbox-creds-delete.sh` to
+    `~/.local/bin/<user>/`, used by the `acg` / `acg-clear` shell functions
+    to set and clear temporary AWS sandbox credentials
 
-   * Installs [pyenv](https://github.com/pyenv/pyenv) using the official installer script.
-       * Downloads the `pyenv.run` installer script into the user’s home directory.
-       * Executes the installer to create the `~/.pyenv` directory.
-       * Removes the installer script after installation for cleanliness.
-       * Adds environment variables to `~/.bashrc` through the `env` role
-         via pyenv.sh file that is read from $HOME/.bashrc.d/:
-         ```bash
-         export PYENV_ROOT="$HOME/.pyenv"
-         [[ -d $PYENV_ROOT/bin ]] && export PATH="$PYENV_ROOT/bin:$PATH"
-         eval "$(pyenv init - bash)"
-         ```
-       * To install a Python version, use the `pyenv install` command or
-       * To compile and install an optimized verision of Python, execute
-         `scripts/install_optimized_pyenv_latest.sh` - be aware that this
-         script will take a long time to complete.
+* hashicorp
+  * adds the HashiCorp apt repo and installs vagrant
+  * terraform and vault come from the mise role
 
-  * fnm
-    * installs [fnm](https://github.com/Schniz/fnm) (Fast Node Manager) to
-      `/usr/local/bin/fnm`
-    * adds the shell hook to `~/.bashrc.d/custom_bash.sh` via the env role:
-      ```bash
-      eval "$(fnm env --use-on-cd --shell bash)"
-      eval "$(fnm completions --shell bash)"
-      ```
-    * this role follows the same approach as pyenv: it installs the *version
-      manager*, not a node runtime.  Which node version to use is a per-project
-      decision, handled by a `.node-version` or `.nvmrc` file plus the
-      `--use-on-cd` hook above
-    * to install a node version yourself after the playbook has run:
-      ```bash
-      fnm install 22          # or: fnm install --lts
-      fnm default 22
-      ```
-    * optionally the playbook can install node for you.  Both variables are
-      empty by default - set them in `roles/fnm/defaults/main.yml`, in your
-      inventory, or as extra vars:
-      ```yaml
-      fnm_node_versions: ['22', '20']   # installed for the local user
-      fnm_node_default: '22'            # aliased as default for new shells
-      ```
-      * node is installed under `$FNM_DIR` (`~/.local/share/fnm`) as the
-        local user, not system wide
-      * pin explicit versions.  Moving targets such as `lts-latest` or `latest`
-        resolve to a newer release over time, so every playbook run would
-        install yet another version instead of converging.  A pinned version is
-        a no-op on re-run
-      * `fnm_node_default` must be one of `fnm_node_versions`; the role fails
-        early if it is not
-
-  * go
-    * installs the [Go toolchain](https://go.dev/dl/) to `/usr/local/go` from
-      the upstream tarball, per the [official instructions](https://go.dev/doc/install)
-      * the archive's published `.sha256` is fetched and verified before the
-        tarball is unpacked
-      * the previous `/usr/local/go` tree is removed before extracting, so an
-        upgrade never leaves files from the older release behind
-    * `go_version` defaults to `latest`, which tracks the newest stable release
-      published on https://go.dev/dl/.  Pin a release to hold it:
-      ```yaml
-      go_version: '1.25.3'
-      ```
-    * puts `go` on PATH at `/usr/bin/go`.  Set
-      `go_remove_apt_golang: false` to keep it
-    * adds the following to `~/.bashrc.d/custom_bash.sh` via the env role:
-      ```bash
-      export PATH="/usr/local/go/bin:$PATH"
-      export GOPATH="${GOPATH:-$HOME/go}"
-      export PATH="$PATH:$GOPATH/bin"
-      ```
-      so binaries from `go install` (`~/go/bin`) are on PATH
-    * re-running the playbook upgrades Go to the current stable release; it is
-      also covered by the `upgrade` tag:
-      ```bash
-      ansible-playbook main.yml --ask-become-pass -c local --tags go
-      ```
+* git
+  * installs a more up-to-date version of git in lieu of the default
+    distribution version, from the
+    [git-core PPA](https://launchpad.net/~git-core/+archive/ubuntu/ppa)
 
 * disable-local-dns
   * disables local dns on the target host
@@ -226,37 +271,28 @@ Additional information for the following roles:
     (a delay could be added, but that adds unnecessary execution time for the
     playbook)
 
-*NB: install either docker-cli-only OR docker-desktop depending on your
-requirements*
+*NB: install either docker-cli-only OR docker-desktop-dependency depending on
+your requirements.  docker-cli-only is enabled in main.yml by default.*
 
 * docker-cli-only
-  * installs all docker engine requirements for CLI use only.  You may
+  * installs the docker engine for CLI use only.  You may
     experience conflicts if you install docker-desktop as well.
   * installs following:
+    * docker-ce
     * docker-ce-cli
     * containerd.io
-    * docker-compose
+    * docker-buildx-plugin
     * docker-compose-plugin
   * creates docker group and adds the current user to it
+  * sets `kernel.apparmor_restrict_unprivileged_userns=0` (see below)
 
 * docker-desktop-dependency
   * installs docker-ce-cli (required for Docker Desktop)
   * creates docker group and adds the current user to it
   * install [docker-desktop](https://docs.docker.com/desktop/install/linux-install/) for remainder of local docker setup
-  * NOTE: At the time of this writing, Docker is not yet officially supported
-          on Ubuntu 24.04 LTS.  Follow the instructions under the
-          [prerequisites section](https://docs.docker.com/desktop/install/ubuntu/#prerequisites)
-
-      Short version, either execute this on each reboot, before executing
-      Docker Desktop
-      `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`
-      or edit (create) this file /etc/sysctl.d/99-docker.conf
-      `echo "kernel.apparmor_restrict_unprivileged_userns=0" > /etc/sysctl.d/99-docker.conf`
-
-      Apply the change immediately by executing `sudo sysctl --system` or reboot
-
-  * The kernel.apparmor_restrict_unprivileged_userns=0 setting is now applied
-    with the docker role
+  * sets `kernel.apparmor_restrict_unprivileged_userns=0`, which Docker
+    Desktop needs on Ubuntu 24.04 and later; see the
+    [prerequisites section](https://docs.docker.com/desktop/install/ubuntu/#prerequisites)
 
   * Additional references:
     * [Github Issue #209](https://github.com/docker/desktop-linux/issues/209)
@@ -268,11 +304,15 @@ requirements*
     compatibility between X11 and Wayland environments
   * setups personal preferences for bash shell
     * configures .bashrc to read all shell scripts from ~/.bashrc.d/
-      to set environment
-  * .bashrc -bash function `se` is for fast directory navigation at the CLI
-    refer to [fzf explorer](https://thevaluable.dev/practical-guide-fzf-example/)
-    (this is slightly different from the built in alt-c command provided with fzf)
-  * refer to System Updates section for manual (script) updating of fzf
+      to set environment.  They load in alphabetical order:
+      `00-mise.sh` (mise role), `custom_bash.sh`, `fzf_config.sh` (fzf role),
+      `git_bash_ps1.sh`
+    * `custom_bash.sh` holds aliases, helpers and completions (kubectl, aws,
+      terraform, vagrant, pipx), and puts `$GOPATH/bin` (default `~/go/bin`)
+      on PATH so binaries from `go install` are found
+    * removes `~/.bashrc.d/pyenv.sh` left by earlier versions: python now
+      comes from mise, and pyenv's shims would shadow it
+  * `bshow` lists every alias and function defined in .bashrc and ~/.bashrc.d
   * adds modular gitconfig configuration to separate public vs sensitive git
     information
       * adds .gitconfig-private-example to $HOME
@@ -283,33 +323,39 @@ requirements*
   * removes the snap version and installs the binary from Mozilla
 
 * fzf
-  * installs [fzf](https://github.com/junegunn/fzf), the command line fuzzy finder
-  * adds fzf bash configuration to ~/.bashrc.d/fzf.sh, which is loaded by
+  * installs [fzf](https://github.com/junegunn/fzf), the command line fuzzy
+    finder, from its git repo into `~/.fzf`, at the latest release
+  * adds fzf bash configuration to ~/.bashrc.d/fzf_config.sh, which is loaded by
     .bashrc as documented in the env role
   * fzf is required for [fzf.vim](https://github.com/junegunn/fzf.vim)
-
-* git
-  * installs a more up-to-date version of git in lieu of the default distribution version
+  * bash function `se` (in fzf_config.sh) is for fast directory navigation at
+    the CLI, refer to [fzf explorer](https://thevaluable.dev/practical-guide-fzf-example/)
+    (this is slightly different from the built in alt-c command provided with fzf)
+  * runs under the `upgrade` tag: an outdated `~/.fzf` is replaced with the
+    latest release.  The version is read from `~/.fzf/bin/fzf`, so an apt
+    `fzf` elsewhere on PATH does not affect it
 
 * vagrant-libvirt
-  * installs the vagrant-libvirt plugin and configures the user for Vagrant
+  * installs libvirt/qemu and the vagrant-libvirt plugin, and adds the user
+    to the libvirt and kvm groups (log out and back in afterwards)
   * Vagrant is installed by the hashicorp role
 
 * vim
-  * installs customization only, does not install vim
+  * installs customization only, does not install vim (vim-gtk3 is installed
+    by the base role)
     * optional: compile and install vim with this [script](https://github.com/richlamdev/vim-compile)
-
-  * if codeium, now known as windsurf, is not needed, disable codeium in the
-    status line within .vimrc that is deployed with this role:
-    * comment out this line
-
-    ```set statusline+=\{…\}%3{codeium#GetStatusString()}  " codeium status```
-
-      If this is not disabled before codeium.vim is uninstalled, vim will freeze
-      on startup.  (you'll have to edit .vimrc with an alternative editor,and/
-      or disable loading of .vimrc then comment the above line indicated)
-    * remove codeium.vim from $HOME/.vim/pack:
+  * ALE runs these linters and fixers, all installed by other roles:
+    * mise role: black, bandit, kubeconform, kubescape, ruff, stylua,
+      terraform, trivy, yamlfmt, yamllint
+    * dev-tools role (apt): jq, shellcheck, shfmt
+    * a missing tool is skipped by ALE; check with `:ALEInfo`
+  * the yamllint config ALE uses is installed to
+    `~/.config/yamllint/config.yaml`
+  * codeium, now known as windsurf, is optional.  The status line only shows
+    it when the plugin is loaded, so to drop it just remove the plugin:
     ```rm -rf ~/.vim/pack/Exafunction```
+    and remove the "install Codeium plugin" task from the vim role so the
+    next run does not reinstall it
 
   * installs following plugins:
     * [ALE](https://github.com/dense-analysis/ale)
@@ -318,10 +364,12 @@ requirements*
     * ~~[Github copilot](https://github.com/github/copilot.vim)~~ (use codeium)
     * [hashivim](https://github.com/hashivim/vim-terraform)
     * [indentLine](https://github.com/Yggdroot/indentLine)
+    * [molokai-dark colorscheme](https://github.com/pR0Ps/molokai-dark)
     * [monokai colorscheme](https://github.com/sickill/vim-monokai)
     * [nerdtree](https://github.com/preservim/nerdtree)
     * [tagbar](https://github.com/preservim/tagbar)
-    * [vim-commentary](https://github.com/tpope/vim-commentary)
+    * [vim-fugitive](https://github.com/tpope/vim-fugitive)
+    * [vim-gitgutter](https://github.com/airblade/vim-gitgutter)
     * [vim-unimpaired](https://github.com/tpope/vim-unimpaired)
     * [vimwiki](https://github.com/vimwiki/vimwiki)
     * [personal/custom .vimrc](https://github.com/richlamdev/ansible-desktop-ubuntu/blob/master/roles/vim/files/.vimrc)
@@ -336,19 +384,20 @@ ansible-playbook main.yml --ask-become-pass -c local --tags upgrade
 ```
 This essentially executes the following:
 
-1. `sudo apt update && sudo apt upgrade -y`
-2. `sudo apt autoremove -y` (not really an update, but removes old packages)
+1. `sudo apt update && sudo apt dist-upgrade -y`
+2. `sudo apt autoremove -y && sudo apt autoclean` (not really an update, but
+   removes old packages)
 3. `sudo snap refresh`*
-4. `pipx upgrade-all`
-5. `uv self update`
-6. `uv tool upgrade --all`
-7. upgrades aws-cli, aws-sam-cli, fnm, fzf, go, lazydocker, lazygit,
-   neovim
+4. mise: updates the mise binary, then `mise upgrade` - aws-cli, aws-sam-cli,
+   gh, go, kubectl, kubeconform, lazydocker, lazygit, neovim, node, python,
+   terraform, trivy, uv, vault, zig and the ALE linters
+5. `rustup self update && rustup update`
+6. fzf, Bitwarden and KeePassXC: installs the latest release if newer
 
 *while snap package mangement is controversial - tradeoff of manual updates
 and convenience...
 
-Upgrade specific packages, not upraded via apt or snap:
+Upgrade specific packages, not upraded via apt, snap or mise:
 
 * If Docker Desktop, is installed.  Start Docker Desktop, click "Settings",
   then "Software updates", then "Check for updates", then Download and install
@@ -399,20 +448,32 @@ use `make destroy` to remove the VM
 
 ## Scripts
 
-1. gen_ssh_keys.sh - generates a new SSH key pair for <target> and copies
+Scripts in `scripts/` are not run by the playbook.
+
+1. gen_ssh_key.sh - generates a new SSH key pair for <target> and copies
 the public key to ~/.ssh/authorized_keys.  In the case the target is not
 localhost, then keys are placed in ~/.ssh/keys/<target>
 
-2. desktop-setup.sh - restore dconf settings.
+2. desktop_setup.sh - restore dconf settings.
   - this script essentially saves/loads desktop settings using dconf, things
     like terminal settings, icons, keyboard shortcuts etc.
   - this could be configured via ansible, but this way is quick and easy,
     and I just haven't gotten around to porting it to ansible
-  - `./desktop-setup.sh save` - save current dconf settings to dconf-settings.ini
-  - `./desktop-setup.sh load` - load current dconf settings from dconf-settings.ini
+  - `./desktop_setup.sh save` - save current dconf settings to dconf-settings.ini
+  - `./desktop_setup.sh load` - load current dconf settings from dconf-settings.ini
 
 3. check_ssh_auth.sh - checks for SSH authentication methods against a host
 Eg: `./check_ssh_auth.sh localhost`
+
+4. cli_setup.sh - copies the vim role's .vimrc to your home directory,
+without running the playbook.
+
+5. qemu-vm.sh - creates and starts a QEMU VM from an ISO or qcow2 disk.
+`./qemu-vm.sh <iso-or-disk.qcow2> <install|start> [options]`
+
+`upgrade-scripts/fzf_upgrade.sh` upgrades the `~/.fzf` install outside
+Ansible (the fzf role does the same under the `upgrade` tag).  It builds the
+new version next to the old one and only replaces it once that succeeds.
 
 
 ## Random Notes, General Information & Considerations
