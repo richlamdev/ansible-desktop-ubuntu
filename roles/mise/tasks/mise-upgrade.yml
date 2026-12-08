@@ -1,27 +1,50 @@
 ---
-- name: Get installed mise version
-  ansible.builtin.command: "{{ mise_bin_dir }}/mise version --quiet"
-  register: mise_installed_version
-  changed_when: false
+- name: Check for mise binary
+  ansible.builtin.stat:
+    path: "{{ mise_bin_dir }}/mise"
+  register: mise_upgrade_binary
 
-- name: Resolve latest mise release
-  ansible.builtin.uri:
-    url: https://api.github.com/repos/jdx/mise/releases/latest
-    return_content: true
-  register: mise_latest_release
-  when: mise_version == 'latest'
+- name: Skip upgrade when mise is not installed
+  ansible.builtin.debug:
+    msg: "mise is not installed yet; run the playbook with --tags mise first"
+  when: not mise_upgrade_binary.stat.exists
 
-- name: Set target mise version
-  ansible.builtin.set_fact:
-    mise_target_version: >-
-      {{ (mise_latest_release.json.tag_name | regex_replace('^v', ''))
-         if mise_version == 'latest' else mise_version }}
+- name: Upgrade mise and its tools
+  when: mise_upgrade_binary.stat.exists
+  block:
+    - name: Get installed mise version
+      ansible.builtin.command: "{{ mise_bin_dir }}/mise version --quiet"
+      register: mise_installed_version
+      changed_when: false
 
-- name: Upgrade mise binary
-  ansible.builtin.include_tasks: _download.yml
-  when: mise_installed_version.stdout.split()[0] != mise_target_version
+    - name: Resolve latest mise release
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/jdx/mise/releases/latest
+        return_content: true
+      register: mise_latest_release
+      when: mise_version == 'latest'
 
-- name: Upgrade tools managed by mise
-  ansible.builtin.command: "{{ mise_bin_dir }}/mise upgrade --yes"
-  register: mise_upgrade_result
-  changed_when: (mise_upgrade_result.stderr | length > 0) or (mise_upgrade_result.stdout | length > 0)
+    - name: Set target mise version
+      ansible.builtin.set_fact:
+        mise_target_version: >-
+          {{ (mise_latest_release.json.tag_name | regex_replace('^v', ''))
+             if mise_version == 'latest' else mise_version }}
+
+    - name: Upgrade mise binary
+      ansible.builtin.include_tasks: _download.yml
+      when: mise_installed_version.stdout.split()[0] != mise_target_version
+
+    # From $HOME so a mise.toml above the directory ansible-playbook was started
+    # in cannot add that project's tools to the upgrade.
+    - name: Upgrade tools managed by mise
+      ansible.builtin.command:
+        cmd: "{{ mise_bin_dir }}/mise upgrade --yes"
+        chdir: "{{ home_dir }}"
+      environment:
+        HOME: "{{ home_dir }}"
+        PATH: "{{ mise_bin_dir }}:/usr/local/bin:/usr/bin:/bin"
+      register: mise_upgrade_result
+      # mise logs "All tools are up to date" when there is nothing to do
+      changed_when: >-
+        ((mise_upgrade_result.stdout ~ mise_upgrade_result.stderr) | trim | length > 0)
+        and ('All tools are up to date' not in (mise_upgrade_result.stdout ~ mise_upgrade_result.stderr))

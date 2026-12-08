@@ -1,5 +1,8 @@
-# Managed by Ansible (mise role)
+# Managed by Ansible (mise role); local edits are overwritten.
 [tools]
 {% for name, version in mise_tools.items() %}
-{{ name }} = "{{ version }}"
+"{{ name }}" = "{{ version }}"
 {% endfor %}
+
+[settings]
+idiomatic_version_file_enable_tools = {{ mise_idiomatic_version_file_tools | to_json }}

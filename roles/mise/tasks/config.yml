@@ -1,14 +1,19 @@
 ---
 # Configure mise: config dir, global config.toml, shell activation, tool install.
 
-- name: Ensure config directories exist
+- name: Ensure config directory exists
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ mise_config_dir }}"
     state: directory
     mode: "0755"
-  loop:
-    - "{{ mise_config_dir }}"
-    - "{{ mise_bashrc_d }}"
+
+# Same mode the env and fzf roles set, so a full run does not flip it back
+# and forth.
+- name: Ensure ~/.bashrc.d exists
+  ansible.builtin.file:
+    path: "{{ mise_bashrc_d }}"
+    state: directory
+    mode: "0750"
 
 - name: Template global mise config
   ansible.builtin.template:
@@ -19,17 +24,27 @@
 - name: Deploy mise shell activation to ~/.bashrc.d
   ansible.builtin.copy:
     src: mise.sh
-    dest: "{{ mise_bashrc_d }}/mise.sh"
+    dest: "{{ mise_bashrc_d }}/{{ mise_activate_script }}"
     mode: "0644"
 
-# Install every tool in mise_tools as the local user (no become), one at a time,
-# so a failure names the tool instead of being hidden. The context task prints
-# the user, home and config mise actually sees.
+# mise.sh: earlier versions of this role deployed the activation script
+# under that name, which .bashrc sourced after custom_bash.sh.
+# pyenv.sh: deployed by the env role before mise; it sorts after
+# 00-mise.sh, so pyenv's shims would shadow the mise python. Removed here as
+# well as in the env role so `--tags mise` alone is enough.
+- name: Remove shell scripts superseded by mise activation
+  ansible.builtin.file:
+    path: "{{ mise_bashrc_d }}/{{ item }}"
+    state: absent
+  loop: "{{ ['mise.sh', 'pyenv.sh'] | difference([mise_activate_script]) }}"
+
+# Install every tool in mise_tools as the local user, one at a time, so a
+# failure names the tool instead of being hidden. The context task prints the
+# user, home and config mise actually sees.
 - name: Install declared mise tools
-  become: false
   environment:
-    HOME: "{{ lookup('env', 'HOME') }}"
-    PATH: "{{ mise_bin_dir }}:{{ lookup('env', 'PATH') }}"
+    HOME: "{{ home_dir }}"
+    PATH: "{{ mise_bin_dir }}:/usr/local/bin:/usr/bin:/bin"
   block:
     - name: Show user and active mise config
       ansible.builtin.shell: 'echo "user=$(id -un) home=$HOME"; {{ mise_bin_dir }}/mise config ls'
@@ -57,3 +72,40 @@
     - name: Print mise context and state
       ansible.builtin.debug:
         msg: "{{ mise_ctx.stdout_lines + mise_final.stdout_lines }}"
+
+- name: Remove legacy zig install
+  when: mise_remove_legacy_zig | bool
+  environment:
+    HOME: "{{ home_dir }}"
+    PATH: "{{ mise_bin_dir }}:/usr/local/bin:/usr/bin:/bin"
+  block:
+    - name: Check mise provides zig
+      ansible.builtin.command: "{{ mise_bin_dir }}/mise which zig"
+      register: mise_which_zig
+      changed_when: false
+      failed_when: false
+
+    - name: Check legacy zig link
+      ansible.builtin.stat:
+        path: "{{ mise_legacy_zig_link }}"
+      register: mise_legacy_zig_link_stat
+
+    - name: Remove legacy zig link
+      ansible.builtin.file:
+        path: "{{ mise_legacy_zig_link }}"
+        state: absent
+      when:
+        - mise_which_zig.rc == 0
+        - mise_legacy_zig_link_stat.stat.islnk | default(false)
+        - mise_legacy_zig_link_stat.stat.lnk_source.startswith(mise_legacy_zig_root ~ '/')
+
+    - name: Remove legacy zig install tree
+      ansible.builtin.file:
+        path: "{{ mise_legacy_zig_root }}"
+        state: absent
+      when: mise_which_zig.rc == 0
+
+    - name: Report skipped zig cleanup
+      ansible.builtin.debug:
+        msg: "Legacy zig left in place: `mise which zig` failed ({{ mise_which_zig.stderr | default('') }})"
+      when: mise_which_zig.rc != 0

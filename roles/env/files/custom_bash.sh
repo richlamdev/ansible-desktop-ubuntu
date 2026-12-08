@@ -153,11 +153,11 @@ if command -v kubectl >/dev/null 2>&1; then
   complete -o default -F __start_kubectl k
 fi
 
-# aws autocomplete
-[ -x /usr/local/bin/aws_completer ] && complete -C '/usr/local/bin/aws_completer' aws
-
-# terraform autocomplete
-[ -x /usr/bin/terraform ] && complete -C /usr/bin/terraform terraform
+# aws and terraform come from mise (~/.bashrc.d/00-mise.sh puts them on PATH).
+# Register the bare command name: bash resolves it at completion time, so it
+# keeps working after `mise upgrade` removes the version this shell started with.
+command -v aws_completer >/dev/null 2>&1 && complete -C aws_completer aws
+command -v terraform >/dev/null 2>&1 && complete -C terraform terraform
 
 # vagrant command completion
 if [ -d /opt/vagrant/embedded/gems/gems ]; then
@@ -175,18 +175,9 @@ command -v register-python-argcomplete >/dev/null 2>&1 && eval "$(register-pytho
 # zoxide (smarter cd)
 command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init bash)"
 
-# fnm (fast node manager) - node version switching + autocomplete
-if command -v fnm >/dev/null 2>&1; then
-  eval "$(fnm env --use-on-cd --shell bash)"
-  eval "$(fnm completions --shell bash)"
-fi
-
-# go toolchain installed from https://go.dev/dl/ by the dev-tools role
-if [ -x /usr/local/go/bin/go ]; then
-  case ":$PATH:" in
-    *":/usr/local/go/bin:"*) ;;
-    *) export PATH="/usr/local/go/bin:$PATH" ;;
-  esac
+# go comes from mise, which puts the toolchain on PATH but not the binaries
+# that `go install` writes to $GOPATH/bin.
+if command -v go >/dev/null 2>&1; then
   export GOPATH="${GOPATH:-$HOME/go}"
   case ":$PATH:" in
     *":$GOPATH/bin:"*) ;;

@@ -4,8 +4,7 @@
 # Equivalent of: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 #
 # Every step below is guarded so re-running this role is a no-op once the
-# requested channel, components and targets are already in place - same
-# approach as the uv/pyenv roles in dev-tools.
+# requested channel, components and targets are already in place.
 - name: "Install/configure Rust ({{ rust_channel }})"
   block:
     - name: "Check if rustup is already installed"

@@ -1,0 +1,26 @@
+---
+- name: Find mise paths in the user's home
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ mise_bin_dir }}"
+    - "{{ mise_bin_dir }}/mise"
+    - "{{ mise_config_dir }}"
+    - "{{ mise_bashrc_d }}/mise.sh"
+  register: mise_owned_paths
+
+# Only paths not already owned by the user; mise_config_dir recursively, as
+# config.toml inside it was root-owned too.
+- name: Chown mise paths to the local user
+  ansible.builtin.file:
+    path: "{{ item.stat.path }}"
+    state: "{{ 'directory' if item.stat.isdir else 'file' }}"
+    owner: "{{ local_user }}"
+    group: "{{ local_user_primary_group }}"
+    recurse: "{{ item.stat.isdir and item.stat.path == mise_config_dir }}"
+  loop: "{{ mise_owned_paths.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - item.stat.exists
+    - item.stat.pw_name != local_user or item.stat.isdir and item.stat.path == mise_config_dir

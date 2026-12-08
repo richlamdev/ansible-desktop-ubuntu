@@ -8,6 +8,8 @@
 - import_tasks: rust-upgrade.yml
   tags: ['dev-tools', 'rust', 'upgrade']
 
+# import, not include: tags on an include_tasks do not reach the tasks inside,
+# so `--tags dev-tools` skipped them.
 - name: Add acloudguru bash functions
-  include_tasks: aws-acg.yml
+  import_tasks: aws-acg.yml
   tags: ['dev-tools']

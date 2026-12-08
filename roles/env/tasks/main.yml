@@ -40,7 +40,13 @@
       loop:
         - custom_bash.sh
         - git_bash_ps1.sh
-        - pyenv.sh
+
+    # python now comes from mise; pyenv's shims, sourced after mise, would
+    # shadow it.
+    - name: remove pyenv.sh deployed by earlier versions of this role
+      file:
+        path: "{{ home_dir }}/.bashrc.d/pyenv.sh"
+        state: absent
 
     - name: ensure .bashrc sources from {{ home_dir }}/.bashrc.d / .dircolors to home directory
       copy:
