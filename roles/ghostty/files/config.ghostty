@@ -3,8 +3,8 @@ font-family = "Ubuntu Mono"
 font-size = 18
 font-style = Regular
 freetype-load-flags = no-hinting
-bold-is-bright = true
-alpha-blending = native
+bold-color = bright
+alpha-blending = linear-corrected
 
 # Colors (matches Alacritty's GNOME Terminal palette)
 background = #171421
