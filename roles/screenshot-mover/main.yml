@@ -1,0 +1,11 @@
+---
+# Use home_dir which properly detects the actual user even with sudo
+screenshot_mover_install_dir: "{{ home_dir }}/.local/bin"
+screenshot_mover_service_dir: "{{ home_dir }}/.config/systemd/user"
+screenshot_mover_source_dir: "{{ home_dir }}/Pictures/Screenshots"
+screenshot_mover_dest_dir: "{{ home_dir }}/Desktop"
+screenshot_mover_user_uid: "{{ lookup('pipe', 'id -u ' + local_user) }}"
+screenshot_mover_enable_lingering: true
+
+# uv is installed by the mise role; use the shim so it survives uv upgrades
+screenshot_mover_uv_path: "{{ home_dir }}/.local/share/mise/shims/uv"
