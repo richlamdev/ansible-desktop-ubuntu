@@ -33,6 +33,7 @@
       - rtorrent
       - sshfs
       - tcpdump
+      - timg
       - tmux
       - tree
       - ufw

@@ -30,6 +30,7 @@ alias bedit='(cd ~/.bashrc.d && ${EDITOR:-vim} custom_bash.sh)'
 alias bload='source ~/.bashrc'
 alias open='xdg-open'
 alias lsblk='lsblk -e 7 -o NAME,SIZE,MOUNTPOINT,TYPE,FSTYPE'
+alias ti="timg -pk -U"
 
 # ---------------------------------------------------------------------------
 # Shell options
@@ -67,6 +68,46 @@ _clipboard_paste() {
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
+
+# render most recent image or pdf in the folder
+til() {
+  local n="${1:-1}"
+  [[ $n =~ ^[1-9][0-9]*$ ]] || {
+    echo "usage: til [N]" >&2
+    return 1
+  }
+
+  local file
+  file=$(
+    find . -maxdepth 1 -type f -printf '%T@ %p\0' |
+      sort -z -rn |
+      sed -z -n "${n}p" |
+      cut -z -d' ' -f2- |
+      tr -d '\0'
+  )
+
+  [[ -n $file ]] && ti "$file" || {
+    echo "til: no file #$n" >&2
+    return 1
+  }
+}
+
+# render images or pdfs in tile layout
+ils() {
+  local w=$((${COLUMNS:-120} - 4))
+  if [[ $# -eq 0 ]]; then
+    local f files=()
+    for f in *.png *.jpg *.jpeg *.webp *.gif *.pdf; do
+      [[ -f $f ]] && files+=("$f")
+    done
+    [[ ${#files[@]} -eq 0 ]] && {
+      echo "ils: no images or PDFs in current directory" >&2
+      return 1
+    }
+    set -- "${files[@]}"
+  fi
+  command timg -pk -U -g "${w}x" --grid=2 -C --title="%b" --frames=1 "$@"
+}
 
 # google search from the command line (URL-encodes the query)
 google() {
@@ -153,11 +194,11 @@ if command -v kubectl >/dev/null 2>&1; then
   complete -o default -F __start_kubectl k
 fi
 
-# aws and terraform come from mise (~/.bashrc.d/00-mise.sh puts them on PATH).
-# Register the bare command name: bash resolves it at completion time, so it
-# keeps working after `mise upgrade` removes the version this shell started with.
-command -v aws_completer >/dev/null 2>&1 && complete -C aws_completer aws
-command -v terraform >/dev/null 2>&1 && complete -C terraform terraform
+# aws autocomplete
+[ -x /usr/local/bin/aws_completer ] && complete -C '/usr/local/bin/aws_completer' aws
+
+# terraform autocomplete
+[ -x /usr/bin/terraform ] && complete -C /usr/bin/terraform terraform
 
 # vagrant command completion
 if [ -d /opt/vagrant/embedded/gems/gems ]; then
@@ -175,15 +216,12 @@ command -v register-python-argcomplete >/dev/null 2>&1 && eval "$(register-pytho
 # zoxide (smarter cd)
 command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init bash)"
 
-# go comes from mise, which puts the toolchain on PATH but not the binaries
-# that `go install` writes to $GOPATH/bin.
-if command -v go >/dev/null 2>&1; then
-  export GOPATH="${GOPATH:-$HOME/go}"
-  case ":$PATH:" in
-    *":$GOPATH/bin:"*) ;;
-    *) export PATH="$PATH:$GOPATH/bin" ;;
-  esac
-fi
+# go toolchain installed from https://go.dev/dl/ by the dev-tools role
+export GOPATH="${GOPATH:-$HOME/go}"
+case ":$PATH:" in
+  *":$GOPATH/bin:"*) ;;
+  *) export PATH="$PATH:$GOPATH/bin" ;;
+esac
 
 # ---------------------------------------------------------------------------
 # Show all aliases and functions defined in ~/.bashrc and ~/.bashrc.d
