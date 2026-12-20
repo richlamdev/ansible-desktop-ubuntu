@@ -1,0 +1,19 @@
+---
+- name: reload systemd user daemon
+  systemd:
+    daemon_reload: true
+    scope: user
+  become: false
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ screenshot_mover_user_uid }}"
+  when: _screenshot_mover_systemd_check.rc | default(1) == 0
+
+- name: restart screenshot-monitor
+  systemd:
+    name: screenshot-monitor
+    state: restarted
+    scope: user
+  become: false
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ screenshot_mover_user_uid }}"
+  when: _screenshot_mover_systemd_check.rc | default(1) == 0
